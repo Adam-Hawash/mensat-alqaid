@@ -10,6 +10,7 @@
 // ============================================================
 import crypto from 'crypto'
 import { db } from '@/lib/db'
+import { verifyAdminRequest } from '@/lib/admin-session'
 
 // ثابت ومستقر — التوكنات قصيرة العمر (ساعتين) فالتغيير مش ضروري
 const TOKEN_SECRET = process.env.VIDEO_TOKEN_SECRET || 'vguard-9f2k-stable-2026'
@@ -59,7 +60,12 @@ export async function isAdmin(adminId: string | null | undefined): Promise<boole
   if (!adminId) return false
   try {
     const a = await db.admin.findUnique({ where: { id: String(adminId) } })
-    return Boolean(a)
+    if (!a) return false
+    /* (وN8) جلسة موقعة إلزامية — الـ ID لوحده مش إثبات بعد النهارده.
+       الكوكي HttpOnly الموقعة HMAC هي الإثبات الحقيقي — أي حد يكتب
+       adminId مزور في أدوات المطوّر بيرجع 401 فورًا. */
+    const sess = await verifyAdminRequest(String(adminId))
+    return Boolean(sess)
   } catch {
     return false
   }

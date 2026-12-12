@@ -11,6 +11,7 @@
 import { NextResponse } from 'next/server'
 import { db, safeWrite } from '@/lib/db'
 import { storeGrade } from '@/lib/grade-names' // (S-4b توحيد الصفوف)
+import { verifyAdminRequest } from '@/lib/admin-session'
 
 export var maxDuration = 10
 
@@ -150,6 +151,12 @@ export async function GET(request: Request) {
         studentId
       )) || []
     } else {
+      /* (وN8) قايمة كل الشكاوى فيها أسماء وأرقام الطلاب — جلسة أدمن إلزامية.
+         الطالب من غير studentId مالوش دعوة بالقايمة دي أصلًا */
+      var complaintsAdmin = await verifyAdminRequest()
+      if (!complaintsAdmin) {
+        return NextResponse.json({ error: 'غير مصرح — تسجيل دخول الأدمن مطلوب' }, { status: 401 })
+      }
       // الأدمن يشوف الكل
       if (status === 'new' || status === 'resolved') {
         rows = (await db.$queryRawUnsafe(

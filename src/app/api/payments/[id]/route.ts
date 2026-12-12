@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { verifyAdminRequest } from '@/lib/admin-session'
 
 // PUT /api/payments/[id] - Approve or reject a payment (admin)
 export async function PUT(
@@ -9,6 +10,12 @@ export async function PUT(
   var id = (await params).id
 
   try {
+    /* (وN8) قبول/رفض الدفع بيفتح فيديوهات مدفوعة وبيرجّع بيانات الطالب —
+       جلسة أدمن موقعة إلزامية */
+    var payAdminPut = await verifyAdminRequest()
+    if (!payAdminPut) {
+      return NextResponse.json({ error: 'غير مصرح — تسجيل دخول الأدمن مطلوب' }, { status: 401 })
+    }
     var body = await request.json()
     var status = body.status || ''
     var adminNotes = body.adminNotes || ''
@@ -103,6 +110,11 @@ export async function DELETE(
   var id = (await params).id
 
   try {
+    /* (وN8) مسح طلب دفع — للأدمن بس */
+    var payAdminDel = await verifyAdminRequest()
+    if (!payAdminDel) {
+      return NextResponse.json({ error: 'غير مصرح — تسجيل دخول الأدمن مطلوب' }, { status: 401 })
+    }
     await db.payment.delete({ where: { id } })
     return NextResponse.json({ success: true })
   } catch (error) {

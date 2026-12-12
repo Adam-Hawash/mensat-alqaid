@@ -200,6 +200,31 @@ function traitsFingerprint(): string {
   return rawToDv3(getRawTraits())
 }
 
+/* (و121) بصمات فرعية مستقرة — علاج «جهاز تاني» وهو على جهازه:
+   البصمة الكاملة بتتغير لو تحديث المتصفح غيّر الكانفس/الـ GPU
+   أو الزوم غيّر dpr أو مقاس المتاح — فبنحسب نسخ من غير المكوّنات
+   المتقلبة. بتنبعت كلها للسيرفر والسيرفر بيفحص أي تطبيق منها.
+     dv3g = كل حاجة ما عدا dpr/aw/ah/mem/orient/langs (مع الكانفس)
+     dv3s = الأثبت — بدون كانفس/ويب جي إل كمان (لمعرفة الموديل فقط)
+   كأسماء جديدة تمامًا فمبتكسرش أي بصمات مخزنة قديمة */
+function rawToDv3Sub(t: Record<string, string>, keys: string[], prefix: string): string {
+  var parts: string[] = []
+  for (var i = 0; i < keys.length; i++) parts.push(String(t[keys[i]] || ''))
+  var raw = parts.join('|')
+  var h1 = fnv1a(raw, 0x811c9dc5)
+  var h2 = fnv1a(raw + '#sub', 0x01000193)
+  return prefix + h1.toString(36) + h2.toString(36)
+}
+
+function stableFingerprints(): string[] {
+  var t = getRawTraits()
+  if (t.fallback === '1') return []
+  return [
+    rawToDv3Sub(t, ['ua', 'lang', 'platform', 'sw', 'sh', 'cd', 'cores', 'touch', 'tz', 'canvas', 'webgl'], 'dv3g_'),
+    rawToDv3Sub(t, ['ua', 'lang', 'platform', 'sw', 'sh', 'cd', 'cores', 'touch', 'tz'], 'dv3s_'),
+  ]
+}
+
 /** بيانات مكوّنات الجهاز الخام — بتتبعت للسيرفر مع التسجيل والدخول
  *  عشان لو البصمة الدقيقة اتغيرت (اتلفت الموبايل / تحديث المتصفح)
  *  السيرفر يقدر يتأكد بمطابقة المكوّنات إن ده نفس الجهاز فعلًا */
@@ -244,6 +269,11 @@ export function getDeviceCandidates(): string[] {
   ids.push(rawToDv3(t, 'portrait-primary'))
   ids.push(rawToDv3(t, 'landscape-primary'))
   ids.push(rawToDv3(t, ''))
+  /* (و121) البصمات المستقرة — بتنقذ التعرف لما البصمة الكاملة تتغير */
+  try {
+    var st = stableFingerprints()
+    for (var si = 0; si < st.length; si++) ids.push(st[si])
+  } catch (eS) {}
   try { var f = window.localStorage.getItem(FP_KEY); if (f) ids.push(f) } catch (e) {}
   var c = fromCookie()
   if (c) ids.push(c)

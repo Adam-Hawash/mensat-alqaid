@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { verifyAdminRequest } from '@/lib/admin-session'
 
 // GET /api/students/analytics?grade=X
 export async function GET(request: NextRequest) {
   try {
+    /* (وN8) تحليلات الصف فيها أسماء وأرقام الطلاب — للأدمن بس */
+    const adminId = await verifyAdminRequest()
+    if (!adminId) {
+      return NextResponse.json({ error: 'غير مصرح — تسجيل دخول الأدمن مطلوب' }, { status: 401 })
+    }
     const { searchParams } = new URL(request.url)
     const grade = searchParams.get('grade')
 

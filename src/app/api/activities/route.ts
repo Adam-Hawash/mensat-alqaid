@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { verifyAdminRequest } from '@/lib/admin-session'
 
 export async function GET(request: NextRequest) {
   try {
@@ -7,6 +8,14 @@ export async function GET(request: NextRequest) {
     const studentId = searchParams.get('studentId')
     const action = searchParams.get('action')
     const pageSize = parseInt(searchParams.get('pageSize') || '50')
+
+    /* (وN8) القاعدة: البوابة العامة بس لما تطلب نشاطات طالب محدد
+       (بوابة الطالب بتجيب نشاطاته) — والتليفون مش بيظهر لأي حد
+       مش أدمن. القايمة العامة بكل الطلاب = للأدمن بس */
+    const adminAct = await verifyAdminRequest()
+    if (!studentId && !adminAct) {
+      return NextResponse.json({ error: 'غير مصرح — تسجيل دخول الأدمن مطلوب' }, { status: 401 })
+    }
 
     const where: Record<string, unknown> = {}
     if (studentId) where.studentId = studentId
@@ -16,7 +25,9 @@ export async function GET(request: NextRequest) {
       where,
       orderBy: { createdAt: 'desc' },
       take: pageSize,
-      include: { student: { select: { name: true, grade: true, phone: true, status: true } } },
+      include: { student: adminAct
+        ? { select: { name: true, grade: true, phone: true, status: true } }
+        : { select: { name: true, grade: true, status: true } } },
     })
 
     return NextResponse.json({ activities })

@@ -314,6 +314,24 @@ export function AdminDashboard() {
 
   useEffect(() => { fetchStats() }, [])
 
+  // (وN8) بوابة الجلسة الآمنة: الجلسات القديمة (قبل تحديث الأمان) ملهاش
+  // كوكي موقعة — بنسأل السيرفر أول ما اللوحة تفتح: لو الجلسة مش معتمدة
+  // بنمسح الجلسة القديمة من المتصفح وصفحة تسجيل الدخول بتظهر لوحدها
+  // (بدل لوحة كل الـ APIs فيها 401 بدون explanation)
+  const whoamiRanRef = useRef(false)
+  useEffect(() => {
+    if (whoamiRanRef.current) return
+    whoamiRanRef.current = true
+    fetch('/api/admin/whoami', { cache: 'no-store' })
+      .then(function (r) {
+        if (!r.ok) {
+          try { localStorage.removeItem('mg_admin') } catch (e) {}
+          window.location.href = '/'
+        }
+      })
+      .catch(function () { /* السيرفر مش متاح — منشغلش اللوحة بلا داعي */ })
+  }, [])
+
   // التصحيح التلقائي الشامل: أول ما الأدمن يفتح اللوحة بنضف النتايج اليتيمة
   // (واجبات/امتحانات اتحذفت ودرجاتها فضلت) وبنصحح أي نتيجة قديمة ناقصة
   // بالذكاء الاصطناعي — لحد ما مفيش "يحتاج تصحيح يدوي" خالص. المستر يقدر

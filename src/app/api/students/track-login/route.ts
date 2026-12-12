@@ -23,7 +23,8 @@ export async function POST(request: NextRequest) {
       data: { studentId, action: 'login', details: `Login #${student.loginCount}` },
     })
 
-    return NextResponse.json({ message: 'Login tracked', student })
+    /* (وN8) الرد مش بيرجع صف الطالب — كان بيرجع كلمة السر ومكوّنات الجهاز */
+    return NextResponse.json({ message: 'Login tracked' })
   } catch (error) {
     console.error('Track login error:', error)
     return NextResponse.json({ error: 'Failed to track login' }, { status: 500 })

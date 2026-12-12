@@ -5,6 +5,7 @@ import { gradeImageAnswer, gradeTextAnswer, extractImageMediaIds } from '@/lib/a
 import { regradeExamResult, gradesLookPending, questionsHaveWriting } from '@/lib/regrade-core'
 import { gradeFallbackDecisive } from '@/lib/smart-grader'
 import { resolveQuestionsForStudent } from '@/lib/exam-models'
+import { verifyAdminRequest } from '@/lib/admin-session'
 
 // GET /api/exam-results?examId=xxx OR ?studentId=xxx
 export async function GET(request: NextRequest) {
@@ -104,6 +105,13 @@ export async function GET(request: NextRequest) {
   // === Admin view: return all results for an exam ===
   if (!examId) {
     return NextResponse.json({ error: 'examId or studentId required' }, { status: 400 })
+  }
+
+  /* (وN8) شاشة الأدمن: كل نتايج الامتحان بأسماء وأرقام الطلاب وإجاباتهم —
+     جلسة أدمن موقعة إلزامية (كانت بتتفتح من أدوات المطوّر بـ fetch عادي) */
+  var examListAdmin = await verifyAdminRequest()
+  if (!examListAdmin) {
+    return NextResponse.json({ error: 'غير مصرح — تسجيل دخول الأدمن مطلوب' }, { status: 401 })
   }
 
   try {

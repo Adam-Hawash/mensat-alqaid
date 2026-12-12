@@ -1,10 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { gradeWhere } from '@/lib/grade-names' // (S-4b توحيد الصفوف)
+import { verifyAdminRequest } from '@/lib/admin-session'
 
 // GET /api/video-progress/admin?grade=xxx - Get all video progress for admin
 export async function GET(request: NextRequest) {
   try {
+    /* (وN8) تتبع المشاهدة بالأسماء — للأدمن بس */
+    var adminVp = await verifyAdminRequest()
+    if (!adminVp) {
+      return NextResponse.json({ error: 'غير مصرح — تسجيل دخول الأدمن مطلوب' }, { status: 401 })
+    }
     const grade = request.nextUrl.searchParams.get('grade')
     
     const where: any = {}

@@ -9,6 +9,7 @@
 import { NextResponse } from 'next/server'
 import { db, safeWrite } from '@/lib/db'
 import { notifyStudent } from '@/lib/notify'
+import { verifyAdminRequest } from '@/lib/admin-session'
 
 export var maxDuration = 10
 
@@ -24,6 +25,12 @@ export async function PATCH(request: Request, ctx: any) {
       id = cleanText(p && p.id, 64)
     } catch (e) {}
     if (!id) return NextResponse.json({ error: 'مفيش رقم شكوى' }, { status: 400 })
+
+    /* (وN8) الرد على الشكاوى للأدمن بس — الرد بيرجع صف الشكوى (اسم ورقم الطالب) */
+    var complaintAdmin = await verifyAdminRequest()
+    if (!complaintAdmin) {
+      return NextResponse.json({ error: 'غير مصرح — تسجيل دخول الأدمن مطلوب' }, { status: 401 })
+    }
 
     var body: any = {}
     try { body = await request.json() } catch (e) {}

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { storeGrade } from '@/lib/grade-names' // (S-4b توحيد الصفوف)
+import { verifyAdminRequest } from '@/lib/admin-session'
 
 export const runtime = 'nodejs'
 
@@ -108,6 +109,16 @@ export async function GET(request: NextRequest) {
     var status = url.searchParams.get('status') || ''
     var studentId = url.searchParams.get('studentId') || ''
     var pageSize = parseInt(url.searchParams.get('pageSize') || '100')
+
+    /* (وN8) كل مدفوعات المنصة فيها أسماء وأرقام الطلاب وصور الوصولات —
+       القايمة الكاملة للأدمن بس. الطالب يسأل عن مدفوعاته هو بس
+       (?studentId=) من غير فحص أدمن */
+    if (!studentId) {
+      var paymentsAdmin = await verifyAdminRequest()
+      if (!paymentsAdmin) {
+        return NextResponse.json({ error: 'غير مصرح — تسجيل دخول الأدمن مطلوب' }, { status: 401 })
+      }
+    }
 
     var where: any = {}
     if (status && status !== 'all') {

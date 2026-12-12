@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { NextRequest, NextResponse } from 'next/server'
 import { db, withRetry } from '@/lib/db'
+import { verifyAdminRequest } from '@/lib/admin-session'
 /* (2026-و37) نفس قاعدة التسليم: مفتاح ناقص = مراجعة مستر — مش تخمين (A) */
 import { normalizeCorrectKey } from '@/lib/correct-key'
 import { gradeVariants } from '@/lib/grade-names' // (S-4b توحيد الصفوف)
@@ -38,6 +39,12 @@ export async function GET(request: NextRequest) {
 
     // Admin mode: results for a specific homework with full per-student answer review
     if (homeworkId) {
+      /* (وN8) شاشة الأدمن: كل تسليمات الواجب بأسماء وأرقام الطلاب وإجاباتهم
+         + قايمة اللي ملّمش — جلسة أدمن موقعة إلزامية */
+      var hwListAdmin = await verifyAdminRequest()
+      if (!hwListAdmin) {
+        return NextResponse.json({ error: 'غير مصرح — تسجيل دخول الأدمن مطلوب' }, { status: 401 })
+      }
       // Ensure HomeworkResult table has answers + writingResults columns
       try {
         await db.$executeRawUnsafe('CREATE TABLE IF NOT EXISTS HomeworkResult (id TEXT PRIMARY KEY, homeworkId TEXT NOT NULL, studentId TEXT NOT NULL, score REAL DEFAULT 0, maxScore REAL DEFAULT 100, answers TEXT DEFAULT "", submittedAt DATETIME DEFAULT CURRENT_TIMESTAMP)')

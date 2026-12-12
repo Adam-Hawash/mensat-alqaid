@@ -2,28 +2,68 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { storeGrade } from '@/lib/grade-names' // (S-4b توحيد الصفوف)
+import { verifyAdminRequest } from '@/lib/admin-session'
+
+/* (وN8) الثغرة الكبرى التانية: تعديل وحذف أي طالب بدون أي فحص —
+   أي حد بالأدوات كان يقدر يمسح حسابات الطلاب كلها. قفل موحد */
+async function guardAdmin(): Promise<boolean> {
+  var adminId = await verifyAdminRequest()
+  return !!adminId
+}
+
+/* (وN8) نسخة الطالب الآمنة من بياناته — من غير أسرار خالص */
+function safeStudentOutPublic(s: any): any {
+  if (!s) return s
+  return {
+    id: s.id,
+    name: s.name,
+    phone: s.phone,
+    grade: s.grade,
+    status: s.status,
+    parentName: s.parentName || '',
+    parentPhone: s.parentPhone || '',
+    isPaidAccess: !!s.isPaidAccess,
+    loginCount: s.loginCount || 0,
+    lastLogin: s.lastLogin || null,
+    deviceType: s.deviceType || '',
+    createdAt: s.createdAt,
+    updatedAt: s.updatedAt,
+    _count: s._count,
+  }
+}
 
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    /* (وN8) الأدمن → كل البيانات + النشاطات.
+       الطالب (بوابة طالبه بتجيب بياناته من هنا) → نسخة نظيفة بدون
+       كلمة السر/مكوّنات الجهاز/النشاطات — دي كانت التسريب اللي صاحبنا
+       شافه: أي حد كان بيجيب كلمة سر أي طالب من هنا */
     const { id } = await params
+    const isAdminReq = !!(await verifyAdminRequest())
     const student = await db.student.findUnique({
       where: { id },
-      include: {
-        _count: { select: { activities: true } },
-        activities: {
-          where: { action: 'watched_video' },
-          select: { details: true, createdAt: true },
-          orderBy: { createdAt: 'desc' },
-          take: 50,
-        },
-      },
+      include: isAdminReq
+        ? {
+            _count: { select: { activities: true } },
+            activities: {
+              where: { action: 'watched_video' },
+              select: { details: true, createdAt: true },
+              orderBy: { createdAt: 'desc' },
+              take: 50,
+            },
+          }
+        : { _count: { select: { activities: true } } },
     })
 
     if (!student) {
       return NextResponse.json({ error: 'Student not found' }, { status: 404 })
+    }
+
+    if (!isAdminReq) {
+      return NextResponse.json({ student: safeStudentOutPublic(student) })
     }
 
     return NextResponse.json({ student })
@@ -38,6 +78,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!(await guardAdmin())) {
+      return NextResponse.json({ error: 'غير مصرح — تسجيل دخول الأدمن مطلوب' }, { status: 401 })
+    }
     const { id } = await params
     const body = await request.json()
     const { name, phone, grade, status, isPaidAccess } = body
@@ -128,6 +171,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!(await guardAdmin())) {
+      return NextResponse.json({ error: 'غير مصرح — تسجيل دخول الأدمن مطلوب' }, { status: 401 })
+    }
     const { id } = await params
     const existing = await db.student.findUnique({ where: { id } })
     if (!existing) {

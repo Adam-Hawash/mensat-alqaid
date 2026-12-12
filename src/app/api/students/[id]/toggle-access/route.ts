@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { verifyAdminRequest } from "@/lib/admin-session";
 
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    /* (وN8) تحويل نوع الاشتراك — للأدمن بس */
+    const adminId = await verifyAdminRequest();
+    if (!adminId) {
+      return NextResponse.json({ error: "غير مصرح — تسجيل دخول الأدمن مطلوب" }, { status: 401 });
+    }
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
 
