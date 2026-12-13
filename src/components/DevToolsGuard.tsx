@@ -4,9 +4,9 @@ import { useEffect } from "react";
 import { getDeviceCandidates, getDeviceId } from "@/lib/device";
 
 /* ============================================================
-   DevToolsGuard v2 — بوابة أدوات المطوّر بالتصعيد الكامل
-   (طلب المستر الحرفي: «محدش يفتح الديفلوبر تولز — بالتحذير والعداد —
-   ولو فتحها تاني: كل ما يفتح المنصة من على الجهاز يجي له الشاشة السودة»)
+   DevToolsGuard v3 — بوابة أدوات المطوّر للكل بدون أي استثناء
+   (طلب المستر الحرفي: «العدّاد ما بيجيش» — الحارس بقى شغال لكل من
+   يفتح المنصة حتى الأدمن المسجّل — العدّاد لازم يظهر للكل)
    1) تحذير أول فتح + عدّاد تنازلي حي (8 ثواني بالحائط — تجميد
       الـ debugger عمره ما بيوقفه ولا بيمدده — درس ر6).
    2) قفل الأدوات جوه المهلة = مسامحة كاملة، والمنصة ترجع زي ما كانت.
@@ -18,10 +18,14 @@ import { getDeviceCandidates, getDeviceId } from "@/lib/device";
       طبقات مستقلة عن بعضها — فخ الـ console (%c + table) +
       فجوة الأبعاد بامتصاص الزووم + Web Worker بـ debugger timing
       (الـ Worker ملوش علاقة بأي override للكونسول في الصفحة).
-   5) حظر مدخلات المتصفح: F12 + Ctrl/Cmd+Shift+I/J/C + Ctrl/Cmd+U
-      + كليك يمين — للأدمن استثناء كامل (مفاتيح admin في الذاكرة).
+   5) حظر مدخلات المتصفح للكل حتى الأدمن: F12 + Ctrl/Cmd+Shift+I/J/C
+      + Ctrl/Cmd+U + كليك يمين (طلب المستر الحرفي — ر21).
    6) الشاشة السودة بتعيد نفسها لوحدها لو حد شالها (MutationObserver).
-   حارس الأدمن: أي مفتاح admin في localStorage = الحارس كله متجاهل.
+   الأمان للأدمن: الجهاز اللي عليه جلسة أدمن موقعة (بتتحقق على السيرفر
+   في /api/security/devtools-check) بيشوف العدّاد زي الكل، بس
+   المخالفة عنده مسامحة داخل الجلسة — عمره ما بيتخزن حظر دائم
+   ولا بيتحظر جهازه على السيرفر — عشان المستر ما يقدر يقفل نفسه
+   من فوق بالغلط، والمخالفة برضه بتظهر له قدامه.
    ============================================================ */
 
 const BAN_KEY = "dv_guard_banned";
@@ -37,14 +41,6 @@ export function DevToolsGuard() {
   useEffect(function () {
     if (typeof window === "undefined") return;
 
-    /* ===== استثناء الأدمن — قبل أي حاجة ===== */
-    try {
-      for (var li = 0; li < localStorage.length; li++) {
-        var lk = localStorage.key(li) || "";
-        if (/admin/i.test(lk)) return;
-      }
-    } catch (e) {}
-
     var done = false;
     var warnActive = false;
     var warnedEver = false;
@@ -54,16 +50,8 @@ export function DevToolsGuard() {
     var tickTimer: any = null;
     var workerRef: any = null;
     var mountedAt = Date.now();
-
-    function isAdminDevice() {
-      try {
-        for (var i = 0; i < localStorage.length; i++) {
-          var k = localStorage.key(i) || "";
-          if (/admin/i.test(k)) return true;
-        }
-      } catch (e) {}
-      return false;
-    }
+    var adminSess = false; /* جلسة أدمن موقعة اتأكد منها السيرفر */
+    var armed = false; /* الحارس ما يتسلحش غير بعد فحص السيرفر */
 
     /* ===== الشاشة ===== */
     function baseStyles() {
@@ -225,10 +213,49 @@ export function DevToolsGuard() {
             return r.json();
           })
           .then(function (d) {
-            if (d && d.blocked && !done && !isAdminDevice()) renderFinal();
+            armed = true;
+            if (d && d.adminSession) {
+              /* جهاز الأدمن — لو حظر محلي قديم اتخزن بالغلط ينضف
+                 والحارس يرجع شغال عادي (الجلسة الموقعة هي القرار) */
+              adminSess = true;
+              clearLocalBan();
+              if (done) reviveAfterBan();
+            } else if (d && d.blocked && !done) {
+              renderFinal();
+            }
           })
-          .catch(function () {});
+          .catch(function () {
+            armed = true;
+          });
+      } catch (e) {
+        armed = true;
+      }
+    }
+
+    /* تنظيف أي حظر محلي قديم (لجهاز الأدمن الموثق فقط) */
+    function clearLocalBan() {
+      try {
+        localStorage.removeItem(BAN_KEY);
       } catch (e) {}
+      try {
+        sessionStorage.removeItem(TAB_LOCK_KEY);
+      } catch (e) {}
+      try {
+        document.cookie = COOKIE_KEY + "=; path=/; max-age=0";
+      } catch (e) {}
+    }
+    function removeOverlay() {
+      try {
+        var o = document.getElementById("dv-guard");
+        if (o && o.parentNode) o.parentNode.removeChild(o);
+        document.body.style.overflow = "";
+      } catch (e) {}
+    }
+    function reviveAfterBan() {
+      done = false;
+      removeOverlay();
+      startWorker();
+      tickTimer = setInterval(tick, TICK_MS);
     }
 
     function clearSessions() {
@@ -248,6 +275,13 @@ export function DevToolsGuard() {
     }
 
     function punish() {
+      if (adminSess) {
+        /* جهاز الأدمن الموثق — سودة داخل الجلسة بس، من غير تخزين
+           ولا مسح جلسات ولا بلاغ: المستر ما يقفلش نفسه بالغلط */
+        pausePlayer();
+        renderFinal();
+        return;
+      }
       try {
         localStorage.setItem(BAN_KEY, "1");
       } catch (e) {}
@@ -271,9 +305,32 @@ export function DevToolsGuard() {
     }
 
     function onDetected() {
-      if (done || isAdminDevice()) return;
+      if (done || !armed) return;
       detectedNow = true;
       cleanStreak = 0;
+      if (adminSess) {
+        /* الأدمن: العدّاد لازم يظهر زي الكل — بس من غير حظر دائم
+           ولا مسامحة كاذبة: لو العدّ خلص السودة داخل الجلسة بس */
+        if (!warnActive) {
+          warnActive = true;
+          startCountdown();
+          renderWarning(COUNTDOWN_SECONDS);
+          pausePlayer();
+        } else {
+          var remA = remainingSeconds();
+          if (remA <= 0) {
+            punish();
+          } else {
+            var elA = document.getElementById("dv-guard-count");
+            if (elA) {
+              if (String(remA) !== elA.textContent) elA.textContent = String(remA);
+            } else {
+              renderWarning(remA);
+            }
+          }
+        }
+        return;
+      }
       try {
         warnedEver = localStorage.getItem(WARN_KEY) === "1";
       } catch (e) {
@@ -376,7 +433,6 @@ export function DevToolsGuard() {
     function blockKeys() {
       try {
         var keyHandler = function (e: any) {
-          if (isAdminDevice()) return;
           var k = String(e.key || "").toLowerCase();
           if (k === "f12") {
             e.preventDefault();
@@ -395,7 +451,6 @@ export function DevToolsGuard() {
           }
         };
         var ctxHandler = function (e: any) {
-          if (isAdminDevice()) return;
           e.preventDefault();
         };
         document.addEventListener("keydown", keyHandler, true);
@@ -413,7 +468,7 @@ export function DevToolsGuard() {
     }
 
     function tick() {
-      if (done || isAdminDevice()) return;
+      if (done || !armed) return;
       if (Date.now() - mountedAt < 1500) return;
       var open = consoleTrap() || windowGapOpen();
       if (open) {
@@ -450,11 +505,9 @@ export function DevToolsGuard() {
       idbFlagRead(function (v) {
         if (v && !done) renderFinal();
       });
-      return;
     }
-    idbFlagRead(function (v) {
-      if (v && !done && !isAdminDevice()) renderFinal();
-    });
+    /* فحص السيرفر دايمًا: بيتسلح الحارس بعد الرد + جهاز الأدمن الموثق
+       بيتنضف أي حظر قديم بالغلط ويرجع شغال (reviveAfterBan) */
     checkServerBan();
     blockKeys();
     startWorker();

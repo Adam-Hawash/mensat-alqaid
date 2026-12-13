@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { RadixDirection } from "@/components/RadixDirection";
 import { AIAssistant } from "@/components/student/AIAssistant";
 import { RecordingGuard } from "@/components/RecordingGuard";
+import { GATE_PATCH } from "@/lib/gate";
 import { DevToolsGuard } from "@/components/DevToolsGuard";
 /* (2026-Z32) زرار تثبيت المنصة كتطبيق — عايم ثابت في كل الصفحات (زي Maths-Genius) */
 import { FloatingInstallButton } from "@/components/InstallPwaButton";
@@ -102,6 +103,10 @@ export default async function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
         style={{ fontFamily: "Cairo, sans-serif" }}
       >
+        {/* بوابة العملاء — بتشتغل قبل أي كود تاني: كل نداءات API من
+            المنصة بتبعت X-App-Gate، ونداءات الكونسول اليدوية بترجّع
+            Forbidden من الـ proxy بطلب المستر الحرفي */}
+        <script dangerouslySetInnerHTML={{ __html: GATE_PATCH }} />
         <ThemeProvider><RadixDirection>{children}</RadixDirection></ThemeProvider>
         {/* (و47) المساعد الذكي رجع زي ما كان — المستر طلبه بنفس المميزات (شيرين بس هي اللي اتشالت) */}
         <AIAssistant />

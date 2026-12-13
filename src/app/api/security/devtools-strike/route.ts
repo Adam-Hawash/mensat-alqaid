@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { verifyAdminRequest } from '@/lib/admin-session'
 
 export const runtime = 'nodejs'
 
@@ -57,6 +58,12 @@ async function insertDeviceBan(identity, reason) {
 
 export async function POST(request: NextRequest) {
   try {
+    /* جلسة أدمن موقعة = جهاز المستر — ما بيتسجل عليه أي بلاغ ولا حظر:
+       العدّاد بيظهر له زي الكل بس المخالفة مسامحة داخل الجلسة */
+    try {
+      var adm = await verifyAdminRequest();
+      if (adm) return NextResponse.json({ ok: true, admin: true });
+    } catch (eAdm) {}
     var body: any = {}
     try { body = await request.json() } catch (e) { body = {} }
     var studentId = String(body.studentId || '')
