@@ -69,6 +69,8 @@ export function normalizeForMatch(s: string): string {
   // Arabic letters: hamza forms = alef, alef maqsura = ya, ta marbuta = ha
   t = t.replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
   // math symbols: × · ✕ ✖ = *, ÷ = /, long dash/minus = -, Arabic decimal = .
+  /* تصليح الدوت — فاصلة عشرية (عربي ، أو لاتيني ,) = نقطة . زي ما المستر عايز: 10,5 === 10.5 === ١٠٫٥ */
+  t = t.replace(/(\d)\s*[،,]\s*(\d)/g, "$1.$2");
   t = t.replace(/[×·✕✖]/g, '*').replace(/÷/g, '/').replace(/[−–—―]/g, '-').replace(/٫/g, '.')
   // (وN7) ALL whitespace is removed — spaces NEVER matter: «K - 18» === «k-18»
   t = t.replace(/\s+/g, '')

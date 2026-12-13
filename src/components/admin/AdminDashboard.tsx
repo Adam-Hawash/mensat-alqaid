@@ -306,10 +306,17 @@ export function AdminDashboard() {
 
   const fetchStats = async () => {
     try {
-      const res = await fetch('/api/stats')
-      const data = await res.json()
-      setStats(data)
-    } catch { /* silent */ }
+      const res = await fetch("/api/stats");
+      const data = await res.json();
+      /* الكروت بتفضل فاضية لو الرد كان {error:forbidden} بدون فحص —
+         مفيش إحصائيات من غير جلسة أدمن صالحة (كروت فاضية = علة ظاهرة) */
+      if (res.ok && data && typeof data.totalStudents === "number") {
+        setStats(data);
+      } else {
+        setStats(null);
+      }
+    } catch {
+    }
   }
 
   useEffect(() => { fetchStats() }, [])

@@ -150,7 +150,7 @@ export function normalizeFinalAnswer(s: string): string {
   out = out.replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
   // Arabic decimal separator ٫ → .  , and "3,5" → "3.5" (decimal comma)
   out = out.replace(/٫/g, '.')
-  out = out.replace(/(\d)\s*,\s*(\d)/g, '$1.$2')
+  out = out.replace(/(\d)\s*[،,]\s*(\d)/g, '$1.$2')
   // unicode superscripts → ^digits
   var supMap: Record<string, string> = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9' }
   out = out.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, function (m) {
