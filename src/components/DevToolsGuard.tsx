@@ -1,31 +1,45 @@
 "use client";
-/* eslint-disable no-var, prefer-const, @typescript-eslint/no-explicit-any */
+/* eslint-disable no-var, prefer-const, @typescript-eslint/no-explicit-any, no-debugger */
 import { useEffect } from "react";
 import { getDeviceCandidates, getDeviceId } from "@/lib/device";
 
 /* ============================================================
-   DevToolsGuard v3 — بوابة أدوات المطوّر للكل بدون أي استثناء
-   (طلب المستر الحرفي: «العدّاد ما بيجيش» — الحارس بقى شغال لكل من
-   يفتح المنصة حتى الأدمن المسجّل — العدّاد لازم يظهر للكل)
-   1) تحذير أول فتح + عدّاد تنازلي حي (8 ثواني بالحائط — تجميد
-      الـ debugger عمره ما بيوقفه ولا بيمدده — درس ر6).
-   2) قفل الأدوات جوه المهلة = مسامحة كاملة، والمنصة ترجع زي ما كانت.
-   3) العدّ خلص والأدوات لسه مفتوحة، أو فتحها تاني في أي وقت بعدين
-      = شاشة سودة دائمة على الجهاز: localStorage + كوكي سنة +
-      IndexedDB + حظر الجهاز على السيرفر (DeviceBan) — حتى لو مسح
-      بيانات المتصفح الشاشة السودة ترجع أول ما يفتح المنصة.
-   4) كشف مضاد للإضافات (الإكستنشنز اللي بتتحكم في أدوات المطوّر):
-      طبقات مستقلة عن بعضها — فخ الـ console (%c + table) +
-      فجوة الأبعاد بامتصاص الزووم + Web Worker بـ debugger timing
-      (الـ Worker ملوش علاقة بأي override للكونسول في الصفحة).
-   5) حظر مدخلات المتصفح للكل حتى الأدمن: F12 + Ctrl/Cmd+Shift+I/J/C
-      + Ctrl/Cmd+U + كليك يمين (طلب المستر الحرفي — ر21).
-   6) الشاشة السودة بتعيد نفسها لوحدها لو حد شالها (MutationObserver).
-   الأمان للأدمن: الجهاز اللي عليه جلسة أدمن موقعة (بتتحقق على السيرفر
-   في /api/security/devtools-check) بيشوف العدّاد زي الكل، بس
-   المخالفة عنده مسامحة داخل الجلسة — عمره ما بيتخزن حظر دائم
-   ولا بيتحظر جهازه على السيرفر — عشان المستر ما يقدر يقفل نفسه
-   من فوق بالغلط، والمخالفة برضه بتظهر له قدامه.
+   DevToolsGuard v4 — «الـ Developer Tools ما تشتغلش خالص»
+   طلب المستر الحرفي:
+   «أنا عاوز الـ Developer Tools محميه بالكامل وماقيتها كل حاجة
+    يعملها يكون Forbidden ما يجيبش اي معلومات زي المنصات الكبيره»
+   «العدادات مش شغالة — عاوزها تشتغل في كل المنصات مش في الفيديوهات بس»
+   «بكتب حاجة بتظهر وبتتمسح على طول — مش عايز كده — عايزه يكتب لي
+    Forbidden اللي هي ممنوع 403 كده ما ينفذش الطلب أو المسار غير موجود»
+
+   1) الكونسول عمره ما بيتمسح — مفيش console.clear نهائيًا. اللي
+      يفتح الكونسول ويكتب أي حاجة بيلاقي رسالة Forbidden 403 ثابتة
+      قدامه، وأي fetch يدوي من الكونسول بيرجّع 403 {error:forbidden}
+      من بوابة X-App-Gate في الـ middleware والمسارات المجهولة
+      بترجّع 404 {error:unknown} — الطلب ما بينفّذش أصلًا.
+   2) العدّاد لازم يظهر — كشف مضمون بطبقة debugger على الخط الرئيسي:
+      بتشتغل مع أدوات مفتوحة قبل أو بعد تحميل الصفحة، ووضع المحاكي
+      (device emulation)، والنافذة المنفصلة، وأي وضع Dock — وبتجمّد
+      المنصة نفسها طول ما الأدوات مفتوحة (الأدوات ما بتشتغلش).
+   3) تحذير أول فتح + عدّاد تنازلي حي 8 ثواني (وقت الحائط — التجميد
+      عمره ما بيوقفه ولا بيمدده — درس ر6). القفل جوه المهلة =
+      مسامحة كاملة والمنصة ترجع زي ما كانت. العدّ خلص والأدوات لسه
+      مفتوحة، أو فتحها تاني في أي وقت بعدين = شاشة سودة دائمة على
+      الجهاز: localStorage + كوكي سنة + IndexedDB + حظر الجهاز على
+      السيرفر (DeviceBan) — حتى لو مسح بيانات المتصفح الشاشة السودة
+      ترجع أول ما يفتح المنصة من جهازه.
+   4) طبقات كشف مستقلة عن بعضها (مضادة للإكستنشنز اللي بتتحكم في
+      أدوات المطوّر): debugger على الخط الرئيسي + debugger timing في
+      Web Worker (الـ Worker ملوش علاقة بأي override في الصفحة) +
+      فجوة الأبعاد المتكيفة مع الزووم + فخ الكونسول (log/table).
+   5) حظر مدخلات المتصفح للكل: F12 + Ctrl/Cmd+Shift+I/J/C +
+      Ctrl/Cmd+U + كليك يمين، والشاشة السودة بتعيد نفسها لوحدها
+      لو حد شالها (MutationObserver).
+   الأمان للأدمن: الجهاز اللي عليه جلسة أدمن موقعة بتتأكد عليها
+   السيرفر في /api/security/devtools-check — العدّاد يظهر للأدمن
+   زي الكل، بس المخالفة عنده مسامحة داخل الجلسة بس — عمره ما
+   بيتخزن حظر دائم ولا جهازه بيتحظر على السيرفر — عشان المستر
+   ما يقدر يقفل نفسه من فوق بالغلط، والمخالفة برضه بتظهر له.
    ============================================================ */
 
 const BAN_KEY = "dv_guard_banned";
@@ -36,6 +50,7 @@ const IDB_NAME = "dv-guard-db";
 const IDB_STORE = "flags";
 const COUNTDOWN_SECONDS = 8;
 const TICK_MS = 1200;
+const CONSOLE_PROBE_EVERY = 5;
 
 export function DevToolsGuard() {
   useEffect(function () {
@@ -45,7 +60,7 @@ export function DevToolsGuard() {
     var warnActive = false;
     var warnedEver = false;
     var cleanStreak = 0;
-    var detectedNow = false;
+    var tickCount = 0;
     var deadline = 0;
     var tickTimer: any = null;
     var workerRef: any = null;
@@ -109,6 +124,21 @@ export function DevToolsGuard() {
         });
         mo.observe(document.documentElement, { childList: true, subtree: true });
       } catch (eM) {}
+    }
+
+    /* ===== رسالة Forbidden في الكونسول — بطلب المستر: «يكتب لي forbidden
+       اللي هي ممنوع 403» — والكونسول عمره ما بيتمسح فالرسالة ثابتة قدامه ===== */
+    function printForbidden() {
+      try {
+        console.log(
+          "%c⛔ Forbidden — 403",
+          "background:#7f1d1d;color:#fecaca;font-size:22px;font-weight:900;padding:10px 18px;border-radius:8px"
+        );
+        console.log(
+          "%cأدوات المطوّر ممنوعة على المنصة — أي طلب بيانات من الكونسول بيرجّع Forbidden (403) وما بينفّذش أصلًا، والمسارات المجهولة بترجّع المسار غير موجود (404). وفتح الأدوات بيبدأ العدّاد — لو خلص هيبقى الجهاز محظور نهائيًا.",
+          "color:#fca5a5;font-size:13px;font-weight:700;line-height:1.9"
+        );
+      } catch (e) {}
     }
 
     /* ===== التخزين الدائم للجهاز ===== */
@@ -306,7 +336,6 @@ export function DevToolsGuard() {
 
     function onDetected() {
       if (done || !armed) return;
-      detectedNow = true;
       cleanStreak = 0;
       if (adminSess) {
         /* الأدمن: العدّاد لازم يظهر زي الكل — بس من غير حظر دائم
@@ -315,6 +344,7 @@ export function DevToolsGuard() {
           warnActive = true;
           startCountdown();
           renderWarning(COUNTDOWN_SECONDS);
+          printForbidden();
           pausePlayer();
         } else {
           var remA = remainingSeconds();
@@ -337,6 +367,7 @@ export function DevToolsGuard() {
         warnedEver = false;
       }
       if (warnedEver) {
+        printForbidden();
         punish();
         return;
       }
@@ -347,6 +378,7 @@ export function DevToolsGuard() {
         warnActive = true;
         startCountdown();
         renderWarning(COUNTDOWN_SECONDS);
+        printForbidden();
         pausePlayer();
         reportStrike(1);
       } else {
@@ -364,7 +396,24 @@ export function DevToolsGuard() {
       }
     }
 
-    /* ===== طبقات الكشف المستقلة ===== */
+    /* ===== الطبقة الأساسية: debugger على الخط الرئيسي — بتكشف الأدوات
+       في كل الحالات: مفتوحة قبل أو بعد تحميل الصفحة + وضع المحاكي +
+       النافذة المنفصلة + أي Dock. وبتجمّد المنصة نفسها طول ما الأدوات
+       مفتوحة — يعني أدوات المطوّر ما بتشتغلش خالص (طلب المستر الحرفي).
+       والعدّاد وقت حائط فالتجميد ما بيأثر عليه (درس ر6) ===== */
+    function debuggerProbe() {
+      var open = false;
+      try {
+        var t0 = Date.now();
+        debugger;
+        if (Date.now() - t0 > 100) open = true;
+      } catch (e) {
+        open = false;
+      }
+      return open;
+    }
+
+    /* ===== طبقات الكشف المستقلة (احتياط لو الإكستنشن عطّل الـ debugger) ===== */
     function consoleTrap() {
       var open = false;
       try {
@@ -380,7 +429,7 @@ export function DevToolsGuard() {
         });
         console.log("%c ", trap);
         console.table && console.table([trap]);
-        console.clear && console.clear();
+        /* مفيش console.clear نهائيًا — بطلب المستر: الكونسول ما يتمسحش */
         open = fired;
       } catch (e) {
         open = false;
@@ -470,7 +519,11 @@ export function DevToolsGuard() {
     function tick() {
       if (done || !armed) return;
       if (Date.now() - mountedAt < 1500) return;
-      var open = consoleTrap() || windowGapOpen();
+      tickCount++;
+      var open = debuggerProbe();
+      if (!open && tickCount % CONSOLE_PROBE_EVERY === 0) {
+        open = consoleTrap() || windowGapOpen();
+      }
       if (open) {
         onDetected();
       } else if (warnActive) {
@@ -479,11 +532,7 @@ export function DevToolsGuard() {
           /* قفل الأدوات جوه المهلة = مسامحة */
           warnActive = false;
           cleanStreak = 0;
-          try {
-            var o = document.getElementById("dv-guard");
-            if (o && o.parentNode) o.parentNode.removeChild(o);
-            document.body.style.overflow = "";
-          } catch (e) {}
+          removeOverlay();
         }
       }
       if (warnActive && !document.getElementById("dv-guard")) {
@@ -511,6 +560,7 @@ export function DevToolsGuard() {
     checkServerBan();
     blockKeys();
     startWorker();
+    printForbidden(); /* رسالة Forbidden ثابتة في الكونسول من أول تحميل */
     tickTimer = setInterval(tick, TICK_MS);
     return function () {
       stopAll();
