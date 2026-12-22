@@ -51,7 +51,24 @@ self.addEventListener('fetch', function (event) {
         return new Promise(function (resolveRetry) {
           setTimeout(function () {
             fetch(req).then(resolveRetry).catch(function () {
-              caches.match(OFFLINE_URL).then(function (hit) { resolveRetry(hit || Response.error()) })
+              /* (و152) من غير Response.error() — الرد الفاضي اللي بيولّد صفحة كروم
+                 «This page couldn't load / Reload» — بديل: أوفلاين من الكاش أو 503 HTML */
+              caches.match(OFFLINE_URL).then(function (hit) {
+                if (hit) { resolveRetry(hit); return; }
+                caches.open(PWA_CACHE).then(function (c) {
+                  return c.add(OFFLINE_URL).then(function () { return c.match(OFFLINE_URL) });
+                }).then(function (hit2) {
+                  resolveRetry(hit2 || new Response(
+                    '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>المنصة</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0F0D0A;color:#F5EFE0;font-family:system-ui,sans-serif;text-align:center"><div><h1 style="font-size:20px;color:#E5BE5A">المنصة بتقفل وتفتح لحظة — نشر جديد</h1><p style="color:#B9AF97">اعمل إعادة محاولة بعد ثواني</p><button onclick="location.reload()" style="background:#C49A38;color:#0F0D0A;font-weight:700;border:0;border-radius:12px;padding:12px 28px;font-size:15px;cursor:pointer">إعادة المحاولة</button></div></body></html>',
+                    { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
+                  ));
+                }).catch(function () {
+                  resolveRetry(new Response(
+                    '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>المنصة</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0F0D0A;color:#F5EFE0;font-family:system-ui,sans-serif;text-align:center"><div><h1 style="font-size:20px;color:#E5BE5A">المنصة بتقفل وتفتح لحظة — نشر جديد</h1><p style="color:#B9AF97">اعمل إعادة محاولة بعد ثواني</p><button onclick="location.reload()" style="background:#C49A38;color:#0F0D0A;font-weight:700;border:0;border-radius:12px;padding:12px 28px;font-size:15px;cursor:pointer">إعادة المحاولة</button></div></body></html>',
+                    { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
+                  ));
+                });
+              })
             })
           }, 700)
         })
