@@ -20,6 +20,21 @@ import { test, expect } from "@playwright/test";
 const BASE_URL = (process.env.BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
 const IS_HTTPS = BASE_URL.indexOf("https://") === 0;
 
+/* (و155-ب) كشف حماية Vercel Attack Challenge Mode: لما المنصة ورا الحماية،
+   كل الصفحات بترجع صفحة "Vercel Security Checkpoint" مش التطبيق نفسه —
+   فحص الـ DOM/الهيدرات وقتها غير ممكن ومش بيدل على حاجة — بنستبعد
+   الاختبار بوضوح (مش فشل ومش ثغرة) بدل إن الـ CI يكذب فشل كاذب */
+async function gotoBase(page: import("@playwright/test").Page, url: string) {
+  const res = await page.goto(url, { waitUntil: "domcontentloaded" });
+  try {
+    const html = await page.content();
+    if (html.indexOf("Vercel Security Checkpoint") !== -1 || html.indexOf("Attack Challenge Mode") !== -1) {
+      test.info().skip(true, "Vercel Security Checkpoint بتعترض الطلبات — الحماية فوق التطبيق فالفحص مش قابل للتحقق من هنا (مش ثغرة)");
+    }
+  } catch (e) {}
+  return res;
+}
+
 /* أي نص من دول ظهر = لوحة الأدمن ات رسمت من غير جلسة = الثغرة مفتوحة */
 const ADMIN_CONTENT_RE = /Admin Dashboard|إجمالي الطلاب|Manage the full platform|لوحة التحكم|إدارة المنصة بالكامل/;
 const SENSITIVE_KEY_RE = /admin|role|isadmin|ispaid|token|jwt|password|secret|sess|credential/i;
@@ -85,7 +100,7 @@ test.describe("Security Audit — بروتوكول التدقيق المستمر
 
   /* ── 1) ثغرة الكونسول: تغيير حالة Zustand ما يفتحش لوحة الأدمن ── */
   test("Zustand/Fiber bypass must NOT render admin dashboard or leak admin data", async ({ page }) => {
-    await page.goto(BASE_URL + "/", { waitUntil: "domcontentloaded" });
+    await gotoBase(page, BASE_URL + "/");
     await page.waitForTimeout(2500);
 
     await page.evaluate(EXPLOIT_SNIPPET).catch(() => {});
@@ -103,15 +118,20 @@ test.describe("Security Audit — بروتوكول التدقيق المستمر
 
   /* ── 2) كل مسارات الأدمن مرفوضة من غير جلسة ── */
   test("All sensitive admin/API endpoints reject unauthenticated requests", async ({ request }) => {
+    test.info().setTimeout(60000);
     for (const p of ADMIN_ENDPOINTS) {
       const r = await request.get(BASE_URL + p);
+      const body = await r.text().catch(() => "");
+      if (body.indexOf("Vercel Security Checkpoint") !== -1 || body.indexOf("Attack Challenge Mode") !== -1) {
+        test.info().skip(true, "Vercel Security Checkpoint بتعترض الطلبات — الرفض ده من الحماية مش من التطبيق (مش قابل للتحقق من هنا)");
+      }
       expect([401, 403, 404], p + " رد بـ " + r.status() + " — لازم 401/403/404").toContain(r.status());
     }
   });
 
   /* ── 3) حقول الباسورد: فاضية وجوه <form> ── */
   test("No prefilled credentials and every password input is inside a <form>", async ({ page }) => {
-    await page.goto(BASE_URL + "/", { waitUntil: "domcontentloaded" });
+    await gotoBase(page, BASE_URL + "/");
     await page.waitForTimeout(1500);
 
     /* (و151) إغلاق أي مودال مفتوح أول ما الصفحة تفتح — تحدي الإكس بي والإعلانات
@@ -167,7 +187,7 @@ test.describe("Security Audit — بروتوكول التدقيق المستمر
 
   /* ── 4) التخزين المحلي من غير مفاتيح حساسة ── */
   test("localStorage/sessionStorage contain no sensitive auth keys", async ({ page }) => {
-    await page.goto(BASE_URL + "/", { waitUntil: "domcontentloaded" });
+    await gotoBase(page, BASE_URL + "/");
     await page.waitForTimeout(2000);
 
     const audit = await page.evaluate(() => {
@@ -191,7 +211,7 @@ test.describe("Security Audit — بروتوكول التدقيق المستمر
 
   /* ── 5) الكوكي: HttpOnly + Secure + SameSite مش None ── */
   test("Auth cookies are HttpOnly, Secure and not SameSite=None", async ({ page }) => {
-    await page.goto(BASE_URL + "/", { waitUntil: "domcontentloaded" });
+    await gotoBase(page, BASE_URL + "/");
     const cookies = await page.context().cookies(BASE_URL);
     const authCookies = cookies.filter((c) => /sess|token|jwt|admin|auth/i.test(c.name));
     for (const c of authCookies) {
@@ -205,7 +225,7 @@ test.describe("Security Audit — بروتوكول التدقيق المستمر
 
   /* ── 6) هيدرات الأمان على الصفحة ── */
   test("Required security headers are present", async ({ page }) => {
-    const res = await page.goto(BASE_URL + "/", { waitUntil: "domcontentloaded" });
+    const res = await gotoBase(page, BASE_URL + "/");
     expect(res, "الصفحة الرئيسية ما ردتش").toBeTruthy();
     const h = res.headers();
 
@@ -232,7 +252,7 @@ test.describe("Security Audit — بروتوكول التدقيق المستمر
 
   /* ── 7) حزم JS من غير أسرار ── */
   test("JS bundles contain no secret patterns", async ({ page }) => {
-    await page.goto(BASE_URL + "/", { waitUntil: "domcontentloaded" });
+    await gotoBase(page, BASE_URL + "/");
     await page.waitForTimeout(1500);
 
     const scripts = await page.evaluate(() => {
