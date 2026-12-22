@@ -9,6 +9,7 @@ import { AIAssistant } from "@/components/student/AIAssistant";
 import { RecordingGuard } from "@/components/RecordingGuard";
 import { GATE_PATCH } from "@/lib/gate";
 import { DevToolsGuard } from "@/components/DevToolsGuard";
+import { SwSelfHeal } from "@/components/SwSelfHeal";
 /* (2026-Z32) زرار تثبيت المنصة كتطبيق — عايم ثابت في كل الصفحات (زي Maths-Genius) */
 import { FloatingInstallButton } from "@/components/InstallPwaButton";
 
@@ -116,6 +117,10 @@ export default async function RootLayout({
         <RecordingGuard />
         {/* (ز19 → ر5) فخ الفيديو + أدوات المطوّر — شاشة سودة + عد 10 ثواني → رفض نهائي قابل للترقية من الأدمن */}
         <DevToolsGuard />
+        {
+    /* (و153) الشفاء الذاتي للـ Service Worker */
+  }
+        <SwSelfHeal />
         <Toaster />
         {/* Toaster بتاع sonner — كل رسائل التنبيه في المنصة بتستخدمه */}
         <SonnerToaster position="top-center" richColors closeButton expand={false} />
