@@ -28,6 +28,13 @@ function secure(res) {
   res.headers.set("Referrer-Policy", "no-referrer");
   res.headers.set("X-Frame-Options", "SAMEORIGIN");
   res.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  /* (و154) مسح إعلان HTTP/3 الميت — UDP/443 مقفول على السيرفر بالقياس من
+     10 دول والبروكسي معلن h3 بكاش 30 يوم — كروم بيجرب QUIC الميت فيقع في
+     «This page couldn't load». alt-svc: clear بيمسح الكاش فبترجع TCP فورًا
+     — RFC 7838 §4.1. harm-free لو البروكسي فوقنا بيكتبه. */
+  try {
+    res.headers.set("Alt-Svc", "clear");
+  } catch (eA) {}
   return res;
 }
 
