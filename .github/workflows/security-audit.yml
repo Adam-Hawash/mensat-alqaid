@@ -1,0 +1,107 @@
+# ============================================================
+# Security Audit — التدقيق الأمني المستمر لكل المنصات
+# (و150) بروتوكول التدقيق المستمر بطلب المستر:
+#   - بيعمل أوتوماتيك مع كل push/pull request على main
+#   - أسبوعيًا كل يوم اتنين 3 صباحًا UTC
+#   - يدويًا من تبويب Actions (workflow_dispatch)
+#   - بيتنفذ على كل منصة عبر matrix — العنوان يتخزن في
+#     GitHub Secrets/Variables (مش في الكود أبدًا):
+#       BASE_URL_SHERIF  → ماث ستيشن (مستر شريف السيد)
+#       BASE_URL_ZICOLA  → زيكولا إن ماث
+#       BASE_URL_GENIUS  → ماث جينيس
+#       BASE_URL_SABRY   → مستر محمد صبري
+#   لو أي منصة مش متسجل عنوانها، الفحص بتاعها بيتخطى بأمان.
+# ============================================================
+name: Security Audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # ─────────── Job 1: فحص سريع للـ API بدون أي ديبندنسيات ───────────
+  api-security:
+    name: API Security Check — ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: SHERIF, name: "Maths Station (Mr Sherif ElSayed)" }
+          - { id: ZICOLA, name: "Zicola In Math" }
+          - { id: GENIUS, name: "Maths Genius" }
+          - { id: SABRY, name: "Mr Mohamed Sabry" }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve platform BASE_URL
+        id: url
+        run: |
+          url="${{ secrets[format('BASE_URL_{0}', matrix.id)] || vars[format('BASE_URL_{0}', matrix.id)] || '' }}"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          if [ -z "$url" ]; then
+            echo "::notice::منصة ${{ matrix.id }} من غير BASE_URL — الفحص بيتخطى (ضيف SECRET/VARIABLE باسم BASE_URL_${{ matrix.id }})"
+          fi
+
+      - name: Run api-security-check.js
+        if: steps.url.outputs.url != ''
+        env:
+          BASE_URL: ${{ steps.url.outputs.url }}
+        run: node api-security-check.js
+
+  # ─────────── Job 2: اختبار المتصفح الكامل (Playwright) ───────────
+  playwright-audit:
+    name: Playwright Security Audit — ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: SHERIF, name: "Maths Station (Mr Sherif ElSayed)" }
+          - { id: ZICOLA, name: "Zicola In Math" }
+          - { id: GENIUS, name: "Maths Genius" }
+          - { id: SABRY, name: "Mr Mohamed Sabry" }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Resolve platform BASE_URL
+        id: url
+        run: |
+          url="${{ secrets[format('BASE_URL_{0}', matrix.id)] || vars[format('BASE_URL_{0}', matrix.id)] || '' }}"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        if: steps.url.outputs.url != ''
+        run: npm ci --ignore-scripts
+
+      - name: Install Playwright chromium
+        if: steps.url.outputs.url != ''
+        run: npx playwright install --with-deps chromium
+
+      - name: Run security-audit.spec.ts
+        if: steps.url.outputs.url != ''
+        env:
+          BASE_URL: ${{ steps.url.outputs.url }}
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report
+        run: npx playwright test security-audit.spec.ts --reporter=html --retries=2 --workers=1
+
+      - name: Upload HTML report (even on failure)
+        if: always() && steps.url.outputs.url != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-report-${{ matrix.id }}
+          path: playwright-report/
+          retention-days: 14
+          if-no-files-found: ignore
