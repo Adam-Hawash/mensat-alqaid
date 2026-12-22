@@ -28,12 +28,17 @@ function secure(res) {
   res.headers.set("Referrer-Policy", "no-referrer");
   res.headers.set("X-Frame-Options", "SAMEORIGIN");
   res.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-  /* (و154) مسح إعلان HTTP/3 الميت — UDP/443 مقفول على السيرفر بالقياس من
-     10 دول والبروكسي معلن h3 بكاش 30 يوم — كروم بيجرب QUIC الميت فيقع في
-     «This page couldn't load». alt-svc: clear بيمسح الكاش فبترجع TCP فورًا
-     — RFC 7838 §4.1. harm-free لو البروكسي فوقنا بيكتبه. */
+  /* (و155) إصلاح و154 (Alt-Svc: clear) كان باطل الفعالية — القصة الكاملة:
+     البروكسي فوقنا على السيرفر بيكتب alt-svc: h3=":443"; ma=2592000 جنبه
+     على كل رد مع إن UDP/443 مقفول (QUIC ميت — قياسات من 10 دول) — فالرد
+     كان بيطلع فيهما هيدرين مع بعض «h3=..., clear» ودي تركيبة باطلة
+     RFC 7838 §4.1 وكروم بيتجاهلها فكاش QUIC الميت (كاش 30 يوم) بيفضل
+     شغال والمتصفح بيجرب الميت فيقع في «This page couldn't load / Reload».
+     الحل (و155): بنعلن h3 تاني بصلاحية ma=0 — آخر إعلان لنفس الخدمة هو
+     اللي بيسود في كاش المتصفح فالكاش بيتصفّر فورًا وبيرجع TCP الشغال
+     من أول رد على كل جهاز. */
   try {
-    res.headers.set("Alt-Svc", "clear");
+    res.headers.set("Alt-Svc", 'h3=":443"; ma=0');
   } catch (eA) {}
   return res;
 }
@@ -91,6 +96,38 @@ export function proxy(request) {
   var res = secure(NextResponse.next());
   if (isHttps) {
     res.headers.set("Content-Security-Policy", CSP_STRICT);
+  }
+  /* (و155) شفاء الأجهزة العالقة مرة واحدة لكل جهاز — القصة:
+     الأجهزة اللي لسه شايلة SW قديم بايظ (النسخ اللي قبل و152 كانت بترجع
+     Response.error() على فشل الشبكة = صفحة كروم الخام «This page couldn't
+     load / Reload») عايشة في دولاب مقفول: الصفحة ما بتفتحش ⇒ الـ SW
+     الجديد عمره ما بينزل ⇒ الـ SW البايظ بيفضل يعترض كل التنقلات.
+     Clear-Site-Data: "cache", "storage" بيلغي تسجيل الـ SW القديم فورًا
+     من أول تحميل ناجح ويصفي كاش HTML/الداتا المحلية القديمة —
+     وبكده الجهاز يتعافى نهائيًا من أول زيارة.
+     الأمان: الكوكيز مش متلمسة (الجلسات HttpOnly للطالب والأدمن بتفضل
+     شغالة زي ما هي) — والإشعارات بتتسجل من جديد أوتوماتيك لما الطالب
+     يفتح البورتال. مرة واحدة لكل جهاز عبر كوكيز علامة — بعدها مفيش
+     أي مسح تاني خالص. عمّرنا ما نبعتها على الـ API ولا ملفات المنصة
+     الثابتة (رجعوا قبل كده من غير هيدرات زايدة) ولا صفحة الأوفلاين. */
+  var HEAL_COOKIE = "mg_sw_heal_2026_v3";
+  var healedAlready = false;
+  try {
+    healedAlready = !!request.cookies.get(HEAL_COOKIE);
+  } catch (eH1) {}
+  if (!healedAlready && p !== "/offline.html") {
+    res.headers.set("Clear-Site-Data", '"cache", "storage"');
+    try {
+      res.cookies.set({
+        name: HEAL_COOKIE,
+        value: "1",
+        path: "/",
+        maxAge: 365 * 24 * 60 * 60,
+        sameSite: "lax",
+        httpOnly: true,
+        secure: isHttps
+      });
+    } catch (eH2) {}
   }
   return res;
 }

@@ -15,7 +15,7 @@
    ============================================================ */
 
 /* (Z-6) PWA — كاش صفحة الأوفلاين بس */
-var PWA_CACHE = 'zc-pwa-v2'
+var PWA_CACHE = 'zc-pwa-v3'
 var OFFLINE_URL = '/offline.html'
 
 self.addEventListener('install', function (event) {
@@ -44,13 +44,24 @@ self.addEventListener('activate', function (event) {
 self.addEventListener('fetch', function (event) {
   var req = event.request
   if (req.mode === 'navigate') {
+    /* (و155) مهلة قصوى لكل محاولة شبكة — 10 ثواني بس:
+       على الأجهزة اللي كاشحها كاش QUIC الميت (السيرفر كان معلن h3 وUDP مقفول)
+       الـ fetch بيتعلق ثواني طويلة قبل ما كروم يفصل لـ TCP — ومن غير مهلة
+       كانت المحاولات بيمدموا في تعليق طويل قبل صفحة الأوفلاين.
+       دلوقتي: كل محاولة معملة timeout فالفشل بيتكشف بسرعة والاتصال
+       الشغال (TCP) بيكسب من المحاولة اللي بعدها فورًا. */
+    function fetchWithTimeout(r, ms) {
+      var ctrl = new AbortController()
+      var t = setTimeout(function () { try { ctrl.abort() } catch (eA) {} }, ms)
+      return fetch(r, { signal: ctrl.signal }).finally(function () { clearTimeout(t) })
+    }
     /* (ز17) فشل أول fetch؟ غالبًا خدعة شبكة لحظية — إعادة محاولة بعد ٧٠٠ms
        قبل ما نطوع صفحة الأوفلاين (المستر: الصفحة كانت بتظهر مع إن النت شغال) */
     event.respondWith(
-      fetch(req).catch(function () {
+      fetchWithTimeout(req, 10000).catch(function () {
         return new Promise(function (resolveRetry) {
           setTimeout(function () {
-            fetch(req).then(resolveRetry).catch(function () {
+            fetchWithTimeout(req, 10000).then(resolveRetry).catch(function () {
               /* (و152) من غير Response.error() — الرد الفاضي اللي بيولّد صفحة كروم
                  «This page couldn't load / Reload» — بديل: أوفلاين من الكاش أو 503 HTML */
               caches.match(OFFLINE_URL).then(function (hit) {
