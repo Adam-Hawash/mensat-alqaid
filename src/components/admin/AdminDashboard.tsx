@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { SecurityVaultPanel } from "./SecurityVaultPanel"
 import { Textarea } from '@/components/ui/textarea'
 import { FractionText } from '@/components/FractionText'
 import {
@@ -20,7 +21,8 @@ import {
   Link2, Activity, Eye, ImagePlus, Trophy, UserX, Camera,
   PlayCircle, Pause, Film, Search, FileDown, PictureInPicture2, Save, Sparkles, Wallet,
   /* (و45) LinkIcon — زرار «أو ضع رابط PDF» في وضع الكتاب */
-  LinkIcon, Smartphone, RotateCcw, ShieldCheck, Monitor, Tablet, Flag, GraduationCap, CalendarClock, UsersRound, PieChart, BookOpen, ChevronDown, Swords, Ban
+  LinkIcon, Smartphone, RotateCcw, ShieldCheck, Monitor, Tablet, Flag, GraduationCap, CalendarClock, UsersRound, PieChart, BookOpen, ChevronDown, Swords, Ban,
+  KeyRound,
 } from 'lucide-react'
 import { AdminComplaints } from './AdminComplaints'
 import { CMSPanel } from './CMSPanel'
@@ -442,6 +444,7 @@ export function AdminDashboard() {
         <Tabs value={adminTab} onValueChange={setAdminTab} className="space-y-6">
           <TabsList className="flex flex-wrap h-auto gap-1 bg-muted/50 p-1">
             <TabsTrigger value="students" className="text-xs sm:text-sm gap-1"><Users className="h-4 w-4" /><span className="hidden sm:inline">الطلاب</span></TabsTrigger>
+            <TabsTrigger value="security-vault" className="text-xs sm:text-sm gap-1 text-emerald-600 dark:text-emerald-400"><KeyRound className="h-4 w-4" /><span className="hidden sm:inline">{T("الأمان", "Security")}</span></TabsTrigger>
             {/* (2026-ز19) تاب أولياء الأمور — مين موجود ومين ابنه — زي وائل */}
             <TabsTrigger value="parents" className="text-xs sm:text-sm gap-1"><UserCheck className="h-4 w-4" /><span className="hidden sm:inline">أولياء الأمور</span></TabsTrigger>
             {/* (2026-و29) تاب المجموعات — طلب المستر: تقسيم الطلاب مجموعات بأسماء الأيام */}
@@ -470,6 +473,7 @@ export function AdminDashboard() {
           </TabsList>
 
           <TabsContent value="students"><StudentsManager onStatsRefresh={fetchStats} /></TabsContent>
+          <TabsContent value="security-vault"><SecurityVaultPanel /></TabsContent>
           {/* (2026-ز19) تاب أولياء الأمور */}
           <TabsContent value="parents"><ParentsManager adminId={(currentAdmin && currentAdmin.id) || ''} /></TabsContent>
           {/* (2026-و29) تاب المجموعات — طلب المستر: تقسيم الطلاب مجموعات بأسماء الأيام */}

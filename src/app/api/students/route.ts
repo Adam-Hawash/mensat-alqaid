@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db, safeWrite } from '@/lib/db'
+import { passwordMatches, storePassword, looksHashed } from '@/lib/student-auth'
+import { checkLock, recordLoginFail, recordLoginSuccess, lockMessage } from '@/lib/login-lockout'
+import { encPw } from '@/lib/password-vault'
 import { makeLibsqlClient, ensureSchema } from '@/lib/ensure-schema'
 import { gradeWhere, storeGrade } from '@/lib/grade-names' // (S-4b توحيد الصفوف)
 import { sweepStaleVideoOpens } from '@/lib/video-open-log' // (ر5) فخ الفيديو
@@ -269,6 +272,17 @@ export async function GET(request: NextRequest) {
           }
         }
         if (!student) {
+          /* (و140) قفل تصاعدي — الرقم الغلط كمان بيعدّ */
+          try {
+            var lockNF = await checkLock(phoneNorm)
+            if (lockNF.locked) {
+              return NextResponse.json({ students: [], total: 0, page: 1, pageSize: 1, totalPages: 0, reason: 'wrong_password', error: lockMessage(lockNF) }, { status: 429, headers: noStore })
+            }
+            var nf = await recordLoginFail(phoneNorm)
+            if (nf.lockedNow) {
+              return NextResponse.json({ students: [], total: 0, page: 1, pageSize: 1, totalPages: 0, reason: 'wrong_password', error: nf.message }, { status: 429, headers: noStore })
+            }
+          } catch (eLNF) {}
           /* سبب واضح للواجهة: الرقم نفسه مش مسجل — بدل رسالة «الباسورد غلط» المضللة */
           return NextResponse.json({ students: [], total: 0, page: 1, pageSize: 1, totalPages: 0, reason: 'not_found' }, { headers: noStore })
         }
@@ -282,9 +296,30 @@ export async function GET(request: NextRequest) {
           t = t.replace(/[۰-۹]/g, function (d) { return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)) })
           return t.replace(/\s+/g, '').trim().toLowerCase()
         }
-        if (!password || normPwd(student.password) !== normPwd(password)) {
+        /* (و140) مقارنة bcrypt-aware — القاعدة ما فيهاش نص صريح بعد الترقية */
+        var storedPw140 = String((student as any).password || '')
+        var pwOk140 = passwordMatches(storedPw140, password)
+        if (!password || !pwOk140) {
+          try {
+            var fAcc = await recordLoginFail(phoneNorm)
+            if (fAcc.lockedNow) {
+              return NextResponse.json({ students: [], total: 0, page: 1, pageSize: 1, totalPages: 0, reason: 'wrong_password', error: fAcc.message }, { status: 429, headers: noStore })
+            }
+          } catch (eLF) {}
           return NextResponse.json({ students: [], total: 0, page: 1, pageSize: 1, totalPages: 0, reason: 'wrong_password' }, { headers: noStore })
         }
+        /* (و140) الدخول الصح بيمسح القفل + يرقّي الحاش القديم لbcrypt + نسخة الخزنة */
+        try {
+          recordLoginSuccess(phoneNorm)
+        } catch (eLS) {}
+        try {
+          var updates140: any = {}
+          if (!looksHashed(storedPw140)) updates140.password = hashPassword(password)
+          if (!String((student as any).passwordEnc || '')) updates140.passwordEnc = await encPw(storePassword(password))
+          if (Object.keys(updates140).length) {
+            await safeWrite(function () { return db.student.update({ where: { id: (student as any).id }, data: updates140 }) })
+          }
+        } catch (eV140) {}
         // الحسابات المرفوضة ممنوع تدخل خالص — رسالة المستر الحرفية (ر5)
         var st = (student as any).status
         if (st === 'rejected' || st === 'refused') {

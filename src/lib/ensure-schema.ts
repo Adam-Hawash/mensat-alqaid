@@ -36,6 +36,9 @@ export var SCHEMA_TABLES = [
   'CREATE TABLE IF NOT EXISTS VideoGroupSchedule (id TEXT PRIMARY KEY, videoId TEXT NOT NULL, groupId TEXT NOT NULL, unlockAt DATETIME, createdAt DATETIME DEFAULT CURRENT_TIMESTAMP)',
   // (2026-و37) حساب ولي الأمر — مربوط بحساب ابنه بـ studentId (زي ما هو في Student.parentPhone)
   'CREATE TABLE IF NOT EXISTS Parent (id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT "", phone TEXT NOT NULL UNIQUE, password TEXT NOT NULL DEFAULT "", studentId TEXT NOT NULL, createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
+  /* (و140) قفل محاولات الدخول التصاعدي — في القاعدة مش الذاكرة */
+  'CREATE TABLE IF NOT EXISTS LoginThrottle (id TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE, failCount INTEGER NOT NULL DEFAULT 0, lockStage INTEGER NOT NULL DEFAULT 0, lockedUntilSec INTEGER NOT NULL DEFAULT 0, totalFails INTEGER NOT NULL DEFAULT 0, lastFailAtSec INTEGER NOT NULL DEFAULT 0, updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)',
+  'CREATE INDEX IF NOT EXISTS idx_lt_subject ON LoginThrottle(subject)',
   // (2026-و40) الكتب والملازم — مكتبة PDF للطالب (تاب أدمن + تاب طالب)
   // (و43) sourceUrl: لينك خارجي للكتب الكبيرة — بنحفظ اللينك بس (filePath فاضي) بدل تخزين الملف في قاعدة البيانات
   'CREATE TABLE IF NOT EXISTS Book (id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT \'\', filePath TEXT NOT NULL DEFAULT \'\', fileName TEXT NOT NULL DEFAULT \'\', fileType TEXT NOT NULL DEFAULT \'application/pdf\', sourceUrl TEXT NOT NULL DEFAULT \'\', sizeBytes INTEGER NOT NULL DEFAULT 0, grade TEXT NOT NULL DEFAULT \'\', createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updatedAt DATETIME NOT NULL)',
@@ -73,7 +76,10 @@ var SCHEMA_COLUMNS = [
   ['Student', 'creationDeviceId', 'TEXT', "NOT NULL DEFAULT ''"],
   ['Student', 'creationDeviceFp', 'TEXT', "NOT NULL DEFAULT ''"],
   ['Student', 'deviceType', 'TEXT', "NOT NULL DEFAULT ''"],
-  ['Student', 'allowAllDevices', 'INTEGER', 'NOT NULL DEFAULT 0'],
+  ['Student', 'allowAllDevices', 'INTEGER', "NOT NULL DEFAULT 0"],
+  /* (و140) خزنة كلمات السر */
+  ['Student', 'passwordEnc', 'TEXT', "NOT NULL DEFAULT ''"],
+  ['Parent', 'passwordEnc', 'TEXT', "NOT NULL DEFAULT ''"],
   // (2026-و29) مجموعة الطالب — الطالب عضو في مجموعة واحدة (أو ولا حاجة لو فاضي)
   // مطلوب قبل أي findMany — Prisma بيفصل كل الأعمدة المعلنة في السكيما
   ['Student', 'groupId', 'TEXT', "DEFAULT ''"],

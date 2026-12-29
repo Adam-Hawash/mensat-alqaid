@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db, safeWrite } from '@/lib/db'
+import { passwordMatches, storePassword, looksHashed, hashPassword } from '@/lib/student-auth'
+import { checkLock, recordLoginFail, recordLoginSuccess, lockMessage } from '@/lib/login-lockout'
+import { encPw } from '@/lib/password-vault'
 
 /* (2026-و38) شفاء ذاتي لجدول Parent — نفس حماية مسار التسجيل */
 var parentDdlDone: Promise<void> | null = null
@@ -59,9 +62,36 @@ export async function POST(request: NextRequest) {
     } catch (e1) {
       try { parent = await db.parent.findFirst({ where: { phone: phoneNorm } }) } catch (e2) {}
     }
-    if (!parent || normPwd(parent.password) !== normPwd(password)) {
+    /* (و140) قفل تصاعدي لولي الأمر */
+    try {
+      var lockPar = await checkLock(phoneNorm)
+      if (lockPar.locked) {
+        return NextResponse.json({ error: lockMessage(lockPar) }, { status: 429 })
+      }
+    } catch (eLP) {}
+    /* (و140) مقارنة bcrypt-aware */
+    if (!parent || !passwordMatches(String(parent.password || ''), password)) {
+      try {
+        var fPar = await recordLoginFail(phoneNorm)
+        if (fPar.lockedNow) {
+          return NextResponse.json({ error: fPar.message }, { status: 429 })
+        }
+      } catch (eLF) {}
       return NextResponse.json({ error: 'الباسورد أو الرقم بتاعك غلط' }, { status: 401 })
     }
+
+    try {
+      recordLoginSuccess(phoneNorm)
+    } catch (eLS) {}
+    /* (و140) ترقية حاش قديم + نسخة الخزنة */
+    try {
+      var updatesPar: any = {}
+      if (!looksHashed(String(parent.password || ''))) updatesPar.password = hashPassword(password)
+      if (!String((parent as any).passwordEnc || '')) updatesPar.passwordEnc = await encPw(storePassword(password))
+      if (Object.keys(updatesPar).length) {
+        await safeWrite(function () { return db.parent.update({ where: { id: parent.id }, data: updatesPar }) })
+      }
+    } catch (eVPar) {}
 
     var student: any = null
     try { student = await db.student.findUnique({ where: { id: parent.studentId } }) } catch (sErr) {}

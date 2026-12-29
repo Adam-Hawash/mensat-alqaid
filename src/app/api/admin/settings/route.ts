@@ -2,6 +2,8 @@
 import { NextResponse } from 'next/server'
 import { db, safeWrite } from '@/lib/db'
 import { verifyAdminRequest } from '@/lib/admin-session'
+import bcrypt from 'bcryptjs'
+import { looksHashed } from '@/lib/student-auth'
 
 var DEFAULT_EMAIL = 'mr.amr history'
 var DEFAULT_PASSWORD = 'Abo habiba2026'
@@ -17,7 +19,8 @@ export async function GET() {
     var admin = await db.admin.findFirst()
     if (!admin) {
       admin = await db.admin.create({
-        data: { email: DEFAULT_EMAIL, password: DEFAULT_PASSWORD, name: DEFAULT_NAME },
+        /* (و140) bcrypt من أول لحظة */
+        data: { email: DEFAULT_EMAIL, password: bcrypt.hashSync(DEFAULT_PASSWORD, 10), name: DEFAULT_NAME },
       })
     }
     var safe = { id: admin.id, email: admin.email, name: admin.name, createdAt: admin.createdAt, updatedAt: admin.updatedAt }
@@ -49,7 +52,14 @@ export async function PUT(request) {
       return NextResponse.json({ error: 'الحساب غير موجود' }, { status: 404 })
     }
 
-    if (admin.password !== oldPassword.trim()) {
+    /* (و140) مقارنة bcrypt-aware */
+    var oldOk = false
+    try {
+      oldOk = looksHashed(String(admin.password || ''))
+        ? bcrypt.compareSync(oldPassword.trim(), String(admin.password || ''))
+        : oldPassword.trim() === String(admin.password || '')
+    } catch (eB) { oldOk = false }
+    if (!oldOk) {
       return NextResponse.json({ error: 'كلمة المرور الحالية غلط' }, { status: 401 })
     }
 
@@ -66,7 +76,8 @@ export async function PUT(request) {
       if (trimmedPass.length < 6) {
         return NextResponse.json({ error: 'كلمة المرور الجديدة لازم 6 حروف على الأقل' }, { status: 400 })
       }
-      updateData.password = trimmedPass
+      /* (و140) الكلمة الجديدة بتتخزن bcrypt */
+      updateData.password = bcrypt.hashSync(trimmedPass, 10)
       changesMade = true
     }
 

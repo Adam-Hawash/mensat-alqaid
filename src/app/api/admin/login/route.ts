@@ -2,6 +2,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db, safeWrite } from '@/lib/db'
 import { ADMIN_COOKIE, createAdminToken, getSessionSecret } from '@/lib/admin-session'
+import bcrypt from 'bcryptjs'
+import { looksHashed } from '@/lib/student-auth'
+import { checkLock, recordLoginFail, recordLoginSuccess, lockMessage } from '@/lib/login-lockout'
 
 export var maxDuration = 10
 
@@ -44,6 +47,14 @@ export async function POST(request: NextRequest) {
   var cleanEmail = email.trim().toLowerCase()
   var cleanPassword = String(password || '').trim()
 
+  /* ===== (و140) القفل التصاعدي في القاعدة — 5 غلطات = 5 دقايق ثم 20 ثم 80 ===== */
+  try {
+    var lock = await checkLock(cleanEmail)
+    if (lock.locked) {
+      return NextResponse.json({ error: lockMessage(lock) }, { status: 429 })
+    }
+  } catch (eL) {}
+
   /* ===== (وN8) خنق القوة الغاشمة ===== */
   var ip = clientIp(request)
   try {
@@ -57,6 +68,7 @@ export async function POST(request: NextRequest) {
   /* الرفض الموحد — بيسجل المحاولة الفاشلة قبل ما يرد */
   var deny = function (msg?: string) {
     try {
+      recordLoginFail(cleanEmail).catch(function () {})
       var now = Date.now()
       var r = failLog[ip]
       if (!r || now - r.firstAt > FAIL_WINDOW) {
@@ -78,22 +90,31 @@ export async function POST(request: NextRequest) {
       }
       admin = await safeWrite(function() {
         return db.admin.create({
-          data: { email: DEFAULT_EMAIL, password: DEFAULT_PASSWORD, name: ADMIN_NAME },
+          /* (و140) من أول لحظة: bcrypt في القاعدة — مش نص صريح */
+          data: { email: DEFAULT_EMAIL, password: bcrypt.hashSync(DEFAULT_PASSWORD, 10), name: ADMIN_NAME },
         })
       })
     } else {
-      // Check stored credentials OR default fallback credentials
-      var matchStored = (cleanEmail === admin.email && cleanPassword === admin.password)
-      var matchDefault = (cleanEmail === DEFAULT_EMAIL && (cleanPassword === DEFAULT_PASSWORD || cleanPassword === LEGACY_PASSWORD))
-      if (!matchStored && !matchDefault) {
+      /* (و140) المقارنة bcrypt-aware ضد الحساب المحفوظ + شيم الترحيل:
+         كلمة الافتراضي القديمة بتشتغل مرة واحدة بس عشان المستر يعرف
+         يدخل بعد الترقية، وفورًا بيتحول لحاش bcrypt — بعدها الشيم بيفشل */
+      var storedPw = String(admin.password || '')
+      var pwOk = false
+      try {
+        if (looksHashed(storedPw)) pwOk = bcrypt.compareSync(cleanPassword, storedPw)
+        else pwOk = cleanPassword === storedPw
+      } catch (eB) { pwOk = false }
+      var matchDefault = (cleanEmail === String(admin.email || DEFAULT_EMAIL).trim().toLowerCase() &&
+        (cleanPassword === DEFAULT_PASSWORD || cleanPassword === LEGACY_PASSWORD))
+      if (!pwOk && !matchDefault) {
         return deny()
       }
-      // If default credentials used and differ from stored, update them
-      if (matchDefault && !matchStored) {
+      /* الترقية لbcrypt فورًا (لو الحاش قديم/نص صريح أو الشيم اشتغل) */
+      if (!looksHashed(storedPw) || matchDefault) {
         admin = await safeWrite(function() {
           return db.admin.update({
             where: { id: admin.id },
-            data: { email: DEFAULT_EMAIL, password: DEFAULT_PASSWORD },
+            data: { password: bcrypt.hashSync(cleanPassword, 10) },
           })
         })
       }
@@ -110,8 +131,12 @@ export async function POST(request: NextRequest) {
 
     delete failLog[ip]
 
+    try {
+      recordLoginSuccess(cleanEmail)
+    } catch (eLS) {}
+
     var secret = await getSessionSecret()
-    var token = createAdminToken(String(admin.id), secret)
+    var token = await createAdminToken(String(admin.id), secret)
 
     var adminWithoutPassword = { id: admin.id, email: admin.email, name: admin.name, createdAt: admin.createdAt, updatedAt: admin.updatedAt }
 
@@ -126,7 +151,7 @@ export async function POST(request: NextRequest) {
       sameSite: 'lax',
       secure: isHttps,
       path: '/',
-      maxAge: 90 * 24 * 60 * 60,
+      maxAge: 12 * 60 * 60, /* (و140) 12 ساعة — بالوقت مش بالجهاز */
     })
     return res
   } catch (error) {

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db, safeWrite } from '@/lib/db'
+import { storePassword, hashPassword } from '@/lib/student-auth'
+import { encPw } from '@/lib/password-vault'
 
 /* (2026-و38) شفاء ذاتي لجدول Parent — درس من الإنتاج: الجدول كان نازل
  * في SCHEMA_TABLES بس مش في CORE_TABLES فالترميم التلقائي اتخطاه
@@ -170,12 +172,16 @@ export async function POST(request: NextRequest) {
     var parentNameDefault = String(student.parentName || '').trim() || ('ولي أمر ' + String(student.name || '').split(' ')[0])
     var created = null as any
     try {
+      /* (و140) نسخة الخزنة بتتحسب قبل الكتابة عشان الـ await يبقى مسموح */
+      var pwEncPar = await encPw(storePassword(parentPassword))
       created = await safeWrite(function () {
         return db.parent.create({
           data: {
+            ...(pwEncPar ? { passwordEnc: pwEncPar } : {}),
             name: parentNameDefault,
             phone: parentPhoneNorm,
-            password: parentPassword,
+            /* (و140) bcrypt + نسخة الخزنة — مش نص صريح */
+            password: hashPassword(parentPassword),
             studentId: student.id,
           },
         })

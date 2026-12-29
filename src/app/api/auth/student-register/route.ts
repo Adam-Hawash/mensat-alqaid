@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { storeGrade } from "@/lib/grade-names"; // (S-4b توحيد الصفوف)
+import { hashPassword, storePassword } from "@/lib/student-auth"
+import { encPw } from "@/lib/password-vault"
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +37,9 @@ export async function POST(req: NextRequest) {
       data: {
         name: String(name).trim(),
         phone: cleanPhone,
-        password: String(password),
+        /* (و140) bcrypt + نسخة الخزنة — مش نص صريح */
+        password: hashPassword(password),
+        passwordEnc: await encPw(storePassword(password)),
         grade: storeGrade(grade) || "تالتة إعدادي", // (S-4b توحيد الصفوف) بالاسم المعتمد
         parentName: parentName ? String(parentName).trim() : "",
         parentPhone: parentPhone ? String(parentPhone).trim() : "",
