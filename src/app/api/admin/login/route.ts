@@ -66,9 +66,12 @@ export async function POST(request: NextRequest) {
   } catch (eT) {}
 
   /* الرفض الموحد — بيسجل المحاولة الفاشلة قبل ما يرد */
-  var deny = function (msg?: string) {
+  var deny = async function (msg?: string) {
     try {
-      recordLoginFail(cleanEmail).catch(function () {})
+      var f140 = await recordLoginFail(cleanEmail)
+      if (f140.lockedNow) {
+        return NextResponse.json({ error: f140.message }, { status: 429 })
+      }
       var now = Date.now()
       var r = failLog[ip]
       if (!r || now - r.firstAt > FAIL_WINDOW) {
@@ -86,7 +89,7 @@ export async function POST(request: NextRequest) {
 
     if (!admin) {
       if (cleanEmail !== DEFAULT_EMAIL || (cleanPassword !== DEFAULT_PASSWORD && cleanPassword !== LEGACY_PASSWORD)) {
-        return deny()
+        return await deny()
       }
       admin = await safeWrite(function() {
         return db.admin.create({
@@ -107,7 +110,7 @@ export async function POST(request: NextRequest) {
       var matchDefault = (cleanEmail === String(admin.email || DEFAULT_EMAIL).trim().toLowerCase() &&
         (cleanPassword === DEFAULT_PASSWORD || cleanPassword === LEGACY_PASSWORD))
       if (!pwOk && !matchDefault) {
-        return deny()
+        return await deny()
       }
       /* الترقية لbcrypt فورًا (لو الحاش قديم/نص صريح أو الشيم اشتغل) */
       if (!looksHashed(storedPw) || matchDefault) {
